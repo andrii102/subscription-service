@@ -11,9 +11,22 @@ spring:
     show-sql: false
   datasource:
     driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
-    url: jdbc:h2:file:./subsriptiondb
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:/app/data/subscriptiondb;DB_CLOSE_DELAY=-1}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:password}
 spring.h2.console.enabled: true
 server:
   port: 8081
+
+user-service:
+  url: ${USER_SERVICE_URL:http://user-service:8080}
+billing-service:
+  url: ${BILLING_SERVICE_URL:http://billing-service:8082}
+
+logging:
+  level:
+    dre.subscriptionservice: DEBUG
+    dre.subscriptionservice.client.UserServiceClient: DEBUG
+    dre.subscriptionservice.service.impl.MembershipServiceImpl: DEBUG
+    feign: DEBUG
+    org.springframework.web: DEBUG

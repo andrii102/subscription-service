@@ -1,0 +1,88 @@
+name: membership-management
+
+services:
+  # --- Redis Cache/Session Store ---
+  redis:
+    image: redis:latest
+    container_name: redis-cache-membership
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: billing-service-memberships
+    ports:
+      - "8082:8082"
+    environment:
+      - USER_SERVICE_URL=http://user-service:8080
+      - SUBSCRIPTION_SERVICE_URL=http://subscription-service:8081
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8083
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/billingdb;DB_CLOSE_DELAY=-1
+      - SPRING_DATASOURCE_USERNAME=sa
+      - SPRING_DATASOURCE_PASSWORD=password
+    volumes:
+      - billing_memberships_h2_data:/app/data
+    depends_on:
+      - user-service
+      - subscription-service
+      - notification-service
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service-memberships
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/userdb;DB_CLOSE_DELAY=-1
+      - SPRING_DATASOURCE_USERNAME=sa
+      - SPRING_DATASOURCE_PASSWORD=password
+    volumes:
+      - user_memberships_h2_data:/app/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+
+  # --- Memberships Microservice ---
+  subscription-service:
+    build:
+      context: ./subscription-service
+      dockerfile: Dockerfile
+    container_name: subscription-service
+    ports:
+      - "8081:8081"
+    environment:
+      - USER_SERVICE_URL=http://user-service:8080
+      - BILLING_SERVICE_URL=http://billing-service:8082
+      - SPRING_DATASOURCE_URL=jdbc:h2:file:/app/data/subscriptiondb;DB_CLOSE_DELAY=-1
+      - SPRING_DATASOURCE_USERNAME=sa
+      - SPRING_DATASOURCE_PASSWORD=password
+    volumes:
+      - memberships_h2_data:/app/data
+    depends_on:
+      - user-service
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    ports:
+      - "8083:8083"
+
+# --- Persistent Volumes ---
+volumes:
+  redis_data:
+  billing_memberships_h2_data:
+  user_memberships_h2_data:
+  memberships_h2_data:

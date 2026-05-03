@@ -5,6 +5,7 @@ import dre.subscriptionservice.client.UserServiceClient;
 import dre.subscriptionservice.dto.CreateInvoiceRequest;
 import dre.subscriptionservice.dto.InvoiceDTO;
 import dre.subscriptionservice.dto.InvoiceStatus;
+import dre.subscriptionservice.dto.UserDTO;
 import dre.subscriptionservice.dto.membership.CreateMembershipResponse;
 import dre.subscriptionservice.dto.membership.MembershipDTO;
 import dre.subscriptionservice.exception.EntityNotFound;
@@ -38,11 +39,15 @@ public class MembershipServiceImpl implements MembershipService {
         log.info("Creating membership for user ID: {} with plan ID: {}", userId, planId);
 
         // Call UserServiceClient to validate user exists
-        var user = userServiceClient.getUserById(userId);
+        log.info("Calling UserServiceClient to validate user with ID: {}", userId);
+        UserDTO user = userServiceClient.getUserById(userId);
+        log.info("USER RETRIEVED: {}", user);
         if (user == null) {
+            log.info("User not found with ID: {}", userId);
             throw new EntityNotFound("User not found");
         }
 
+        log.info("Looking for membership plan with ID: {}", planId);
         MembershipPlan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new EntityNotFound("Membership plan not found"));
 
@@ -55,6 +60,7 @@ public class MembershipServiceImpl implements MembershipService {
                 .autoRenew(true)
                 .build();
 
+        log.info("Saving membership for user ID: {} with plan ID: {}", userId, planId);
         Membership savedMembership = membershipRepository.save(membership);
         log.info("Membership created successfully with ID: {}", savedMembership.getId());
 
