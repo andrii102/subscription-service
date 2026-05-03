@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: subscription-service
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: false
+  datasource:
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    url: jdbc:h2:file:./subsriptiondb
+spring.h2.console.enabled: true
+server:
+  port: 8081
