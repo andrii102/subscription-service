@@ -49,7 +49,7 @@ public class MembershipServiceImpl implements MembershipService {
         Membership membership = Membership.builder()
                 .userId(userId)
                 .plan(plan)
-                .status(MembershipStatus.ACTIVE)
+                .status(MembershipStatus.INACTIVE)
                 .startDate(LocalDateTime.now())
                 .endDate(LocalDateTime.now().plusDays(plan.getBillingCycleDays()))
                 .autoRenew(true)
@@ -84,7 +84,7 @@ public class MembershipServiceImpl implements MembershipService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public MembershipDTO getMembershipById(Long membershipId) {
         log.info("Retrieving membership with ID: {}", membershipId);
         Membership membership = membershipRepository.findById(membershipId)
@@ -93,11 +93,21 @@ public class MembershipServiceImpl implements MembershipService {
                     return new EntityNotFound("Membership not found");
                 });
 
+        // Auto-renew membership if it has expired and autoRenew is enabled
+        if (membership.isAutoRenew() &&
+            membership.getStatus() == MembershipStatus.ACTIVE &&
+            membership.getEndDate() != null &&
+            membership.getEndDate().isBefore(LocalDateTime.now())) {
+            log.info("Auto-renewing membership with ID: {}", membershipId);
+            renewMembership(membership);
+            membershipRepository.save(membership);
+        }
+
         return mapToDTO(membership);
     }
 
     @Override
-    public void cancelMembership(Long membershipId) {
+    public MembershipDTO cancelMembership(Long membershipId) {
         log.info("Cancelling membership with ID: {}", membershipId);
         Membership membership = membershipRepository.findById(membershipId)
                 .orElseThrow(() -> new EntityNotFound("Membership not found"));
@@ -106,14 +116,19 @@ public class MembershipServiceImpl implements MembershipService {
         membership.setEndDate(LocalDateTime.now());
         membershipRepository.save(membership);
         log.info("Membership cancelled successfully");
+        return mapToDTO(membership);
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public String getMembershipStatus(Long membershipId) {
+    public MembershipDTO setMembershipStatus(Long membershipId, MembershipStatus status) {
+        log.info("Setting membership status to {} for membership ID: {}", status, membershipId);
         Membership membership = membershipRepository.findById(membershipId)
                 .orElseThrow(() -> new EntityNotFound("Membership not found"));
-        return membership.getStatus().name();
+
+        membership.setStatus(status);
+        Membership updatedMembership = membershipRepository.save(membership);
+        log.info("Membership status updated successfully to {}", status);
+        return mapToDTO(updatedMembership);
     }
 
     @Override
@@ -142,6 +157,14 @@ public class MembershipServiceImpl implements MembershipService {
         log.info("Membership deleted successfully with ID: {}", membershipId);
     }
 
+    @Override
+    public MembershipDTO setAutoRenew(Long membershipId, boolean autoRenew) {
+         Membership membership = membershipRepository.findById(membershipId)
+                .orElseThrow(() -> new EntityNotFound("Membership not found"));
+        membership.setAutoRenew(autoRenew);
+        return mapToDTO(membership);
+    }
+
     private MembershipDTO mapToDTO(Membership membership) {
         return MembershipDTO.builder()
                 .id(membership.getId())
@@ -152,5 +175,38 @@ public class MembershipServiceImpl implements MembershipService {
                 .endDate(membership.getEndDate())
                 .autoRenew(membership.isAutoRenew())
                 .build();
+    }
+
+    private void renewMembership(Membership membership) {
+        log.info("Processing auto-renewal for membership ID: {}", membership.getId());
+
+        // Calculate new dates
+        LocalDateTime newStartDate = LocalDateTime.now();
+        LocalDateTime newEndDate = newStartDate.plusDays(membership.getPlan().getBillingCycleDays());
+
+        // Update membership dates
+        membership.setStartDate(newStartDate);
+        membership.setEndDate(newEndDate);
+
+        // Create invoice for renewal
+        CreateInvoiceRequest invoiceRequest = CreateInvoiceRequest.builder()
+                .membershipId(membership.getId())
+                .userId(membership.getUserId())
+                .subTotal(membership.getPlan().getPrice())
+                .totalAmount(membership.getPlan().getPrice())
+                .dueDate(LocalDateTime.now().plusDays(7))
+                .status(InvoiceStatus.UNPAID)
+                .paidDate(null)
+                .description("AUTO-RENEWAL INVOICE")
+                .discount(BigDecimal.ZERO)
+                .build();
+
+        try {
+            InvoiceDTO invoice = billingServiceClient.createInvoice(invoiceRequest);
+            log.info("Renewal invoice created successfully with ID: {} for membership ID: {}", invoice.id(), membership.getId());
+        } catch (Exception e) {
+            log.error("Failed to create renewal invoice for membership ID: {}", membership.getId(), e);
+            throw new RuntimeException("Failed to create renewal invoice", e);
+        }
     }
 }
